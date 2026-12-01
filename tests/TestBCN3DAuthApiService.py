@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from requests.exceptions import ConnectTimeout, ReadTimeout, Timeout
 
 from UM.Preferences import Preferences
 from plugins.BCN3DApi.AuthApiService import AuthApiService
@@ -63,3 +64,14 @@ def test_timeout_preference_survives_restart(auth_service, tmp_path):
     preferences.readFromFile(path)
     preferences.addPreference(AuthApiService.TIMEOUT_PREFERENCE, AuthApiService.DEFAULT_TIMEOUT)
     assert int(preferences.getValue(AuthApiService.TIMEOUT_PREFERENCE)) == 60
+
+
+@pytest.mark.parametrize("error", [ConnectTimeout(), ReadTimeout(), Timeout()])
+def test_sign_in_timeout_explains_how_to_increase_setting(auth_service, error):
+    with patch("plugins.BCN3DApi.AuthApiService.requests.post", side_effect=error), \
+            patch("plugins.BCN3DApi.AuthApiService.Message") as message:
+        assert auth_service.signIn("test@example.com", "test-password") == -1
+    assert "Login timeout (seconds)" in message.call_args.args[0]
+    assert "Preferences > General > BCN3D Cloud" in message.call_args.args[0]
+    message.return_value.show.assert_called_once()
+    auth_service._session_manager.setOuathToken.assert_not_called()
