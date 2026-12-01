@@ -134,6 +134,8 @@ UM.PreferencesPage
         UM.Preferences.resetPreference("info/latest_update_source")
         UM.Preferences.resetPreference("info/automatic_plugin_update_check")
         pluginNotificationsUpdateCheckbox.checked = boolCheck(UM.Preferences.getValue("info/automatic_plugin_update_check"))
+
+        UM.Preferences.resetPreference("general/bcn3d_auth_timeout")
     }
 
     buttons: [
@@ -956,6 +958,70 @@ UM.PreferencesPage
                 //: Spacer
                 height: UM.Theme.getSize("default_margin").height
                 width: UM.Theme.getSize("default_margin").height
+            }
+
+            UM.Label
+            {
+                font: UM.Theme.getFont("medium_bold")
+                text: catalog.i18nc("@label", "BCN3D Cloud")
+            }
+
+            UM.TooltipArea
+            {
+                width: childrenRect.width
+                height: childrenRect.height
+                text: catalog.i18nc("@info:tooltip", "Time to wait for sign-in and session renewal requests, from 1 to 300 seconds. Increase this if signing in times out on a slow connection or server. Changes apply to the next request.")
+
+                RowLayout
+                {
+                    spacing: UM.Theme.getSize("default_margin").width
+
+                    UM.Label
+                    {
+                        id: cloudLoginTimeoutLabel
+                        text: catalog.i18nc("@label", "Login timeout (seconds)")
+                    }
+
+                    Cura.TextField
+                    {
+                        id: cloudLoginTimeoutField
+                        Layout.preferredWidth: UM.Theme.getSize("setting_control").width
+                        text: UM.Preferences.getValue("general/bcn3d_auth_timeout")
+                        validator: IntValidator
+                        {
+                            bottom: 1
+                            top: 300
+                        }
+                        Accessible.name: cloudLoginTimeoutLabel.text
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        onEditingFinished: UM.Preferences.setValue("general/bcn3d_auth_timeout", Number(text))
+                        onActiveFocusChanged:
+                        {
+                            if (!activeFocus && !acceptableInput)
+                            {
+                                text = UM.Preferences.getValue("general/bcn3d_auth_timeout")
+                            }
+                        }
+
+                        Connections
+                        {
+                            target: UM.Preferences
+                            function onPreferenceChanged(preference)
+                            {
+                                if (preference === "general/bcn3d_auth_timeout")
+                                {
+                                    cloudLoginTimeoutField.text = UM.Preferences.getValue(preference)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Item
+            {
+                height: UM.Theme.getSize("default_margin").height
+                width: UM.Theme.getSize("default_margin").width
             }
 
             UM.Label

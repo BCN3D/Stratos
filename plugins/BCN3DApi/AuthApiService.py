@@ -1,9 +1,11 @@
 from typing import Any
 from PyQt6.QtCore import QObject, pyqtSlot, pyqtProperty, pyqtSignal
 from cura.OAuth2.Models import UserProfile
+from UM.Application import Application
 from UM.Message import Message
 from UM.Logger import Logger
 from UM.PluginRegistry import PluginRegistry  # For path plugin's directory.
+from UM.i18n import i18nCatalog
 import requests
 import os
 import json
@@ -11,10 +13,15 @@ import json
 from .SessionManager import SessionManager
 from .http_helper import get, post
 from threading import Lock
-from requests.exceptions import SSLError, RequestException
+from requests.exceptions import SSLError, RequestException, Timeout
+
+
+i18n_catalog = i18nCatalog("cura")
 
 
 class AuthApiService(QObject):
+    TIMEOUT_PREFERENCE = "general/bcn3d_auth_timeout"
+    DEFAULT_TIMEOUT = 15
     api_url = None
     client_id = None
     scope = None
@@ -32,6 +39,17 @@ class AuthApiService(QObject):
         self._profile = None
         self._is_logged_in = False
         self.ca_bundle_path = None
+        self._preferences = Application.getInstance().getPreferences()
+        self._preferences.addPreference(self.TIMEOUT_PREFERENCE, self.DEFAULT_TIMEOUT)
+
+    def _getTimeout(self) -> int:
+        try:
+            timeout = int(self._preferences.getValue(self.TIMEOUT_PREFERENCE))
+        except (TypeError, ValueError, OverflowError):
+            return self.DEFAULT_TIMEOUT
+        if not 1 <= timeout <= 300:
+            return self.DEFAULT_TIMEOUT
+        return timeout
 
     def startApi(self, firstRun=True):
         apiData = None
@@ -118,7 +136,7 @@ class AuthApiService(QObject):
             response = requests.post(
                 self.api_url + "/api/v2/auth/token/",
                 data,
-                timeout=15,
+                timeout=self._getTimeout(),
                 verify=verify_arg
             )
 
@@ -130,6 +148,15 @@ class AuthApiService(QObject):
                 title="Secure connection error"
             ).show()
             return 495
+
+        except Timeout as e:
+            Logger.log("e", f"SignIn timeout: {e}")
+            Message(
+                i18n_catalog.i18nc("@info:status", "The sign-in request timed out.\n"
+                                  "Increase Login timeout (seconds) in Preferences > General > BCN3D Cloud and try again."),
+                title=i18n_catalog.i18nc("@title:window", "Sign-in timed out")
+            ).show()
+            return -1
 
         except RequestException as e:
             Logger.log("e", f"SignIn network error: {e}")
@@ -172,7 +199,7 @@ class AuthApiService(QObject):
                     "grant_type": "refresh_token",
                     "refresh_token": self._session_manager.getRefreshToken()
                 },
-                timeout=15,
+                timeout=self._getTimeout(),
                 verify=verify_arg
             )
             response.raise_for_status()
