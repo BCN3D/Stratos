@@ -5,6 +5,7 @@ from UM.Application import Application
 from UM.Message import Message
 from UM.Logger import Logger
 from UM.PluginRegistry import PluginRegistry  # For path plugin's directory.
+from UM.i18n import i18nCatalog
 import requests
 import os
 import json
@@ -12,7 +13,10 @@ import json
 from .SessionManager import SessionManager
 from .http_helper import get, post
 from threading import Lock
-from requests.exceptions import SSLError, RequestException
+from requests.exceptions import SSLError, RequestException, Timeout
+
+
+i18n_catalog = i18nCatalog("cura")
 
 
 class AuthApiService(QObject):
@@ -144,6 +148,15 @@ class AuthApiService(QObject):
                 title="Secure connection error"
             ).show()
             return 495
+
+        except Timeout as e:
+            Logger.log("e", f"SignIn timeout: {e}")
+            Message(
+                i18n_catalog.i18nc("@info:status", "The sign-in request timed out.\n"
+                                  "Increase Login timeout (seconds) in Preferences > General > BCN3D Cloud and try again."),
+                title=i18n_catalog.i18nc("@title:window", "Sign-in timed out")
+            ).show()
+            return -1
 
         except RequestException as e:
             Logger.log("e", f"SignIn network error: {e}")
